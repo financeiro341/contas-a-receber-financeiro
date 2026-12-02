@@ -11,9 +11,9 @@ describe('PDF da lista de clientes cobrados', () => {
     const s = resumoDaLista([
       cliente(1, { boletos: 2, atraso_valor: 3341.59 }),
       cliente(2, { situacao: 'pagou', do_cliente: 2, atraso_valor: 0 }),
-      cliente(3, { situacao: 'prometeu', lig_atendidas: 1, atraso_valor: null }),
+      cliente(3, { situacao: 'prometeu', ligacoes: 2, lig_atendidas: 1, atraso_valor: null }),
     ]);
-    expect(s).toMatchObject({ clientes: 3, boletos: 4, responderam: 2, atraso: 3341.59, clientesComAtraso: 1 });
+    expect(s).toMatchObject({ clientes: 3, boletos: 4, responderam: 2, atraso: 3341.59, clientesComAtraso: 1, ligacoes: 2, ligAtendidas: 1 });
     expect(s.porSituacao).toEqual({ sem_retorno: 1, pagou: 1, prometeu: 1 });
     expect(resumoDaLista([cliente(1, { atraso_valor: null })]).atraso).toBe(null);
   });

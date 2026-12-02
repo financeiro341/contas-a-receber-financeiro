@@ -122,7 +122,7 @@ export default function Hoje({ dia, ehHoje, nome, abrirConversa, abrirNaCaixa })
 
   async function exportarPdf() {
     const doc = await gerarPdfLista({
-      dia, clientes: lista, filtro: filtroNoPdf(filtro), busca: busca.trim(), atrasoEm: r.atraso_em, atrasoFonte: r.atraso_fonte, quem: nome,
+      dia, clientes: lista, filtro: filtroNoPdf(filtro), busca: busca.trim(), atrasoEm: r.atraso_em, atrasoFonte: r.atraso_fonte, ligacoesDia: r.ligacoes, quem: nome,
     }, { leaoPng: await leaoEmDataUrl() });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(doc.output('blob'));
@@ -144,6 +144,7 @@ export default function Hoje({ dia, ehHoje, nome, abrirConversa, abrirNaCaixa })
       { rotulo: 'Mensagens do cliente', valor: (c) => c.do_cliente },
       { rotulo: 'Boletos enviados', valor: (c) => c.boletos },
       { rotulo: 'Ligações', valor: (c) => c.ligacoes },
+      { rotulo: 'Ligações atendidas', valor: (c) => c.lig_atendidas },
       { rotulo: 'Títulos em atraso', valor: (c) => c.atraso_qtd },
       { rotulo: 'Valor em atraso', valor: (c) => (c.atraso_valor == null ? '' : String(c.atraso_valor).replace('.', ',')) },
     ], lista);

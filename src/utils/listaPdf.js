@@ -43,6 +43,8 @@ export function resumoDaLista(clientes) {
     responderam: lista.filter(respondeu).length,
     atraso: comDado.length ? Math.round(comAtraso.reduce((s, c) => s + Number(c.atraso_valor), 0) * 100) / 100 : null,
     clientesComAtraso: comAtraso.length,
+    ligacoes: lista.reduce((t, c) => t + (Number(c.ligacoes) || 0), 0),
+    ligAtendidas: lista.reduce((t, c) => t + (Number(c.lig_atendidas) || 0), 0),
     porSituacao,
   };
 }
@@ -52,7 +54,7 @@ function horaBrasilia(agora) {
   return { data: f({ day: '2-digit', month: '2-digit', year: 'numeric' }), hora: f({ hour: '2-digit', minute: '2-digit' }) };
 }
 
-// d = { dia, clientes, filtro, busca, atrasoEm, atrasoFonte, quem, agora }
+// d = { dia, clientes, filtro, busca, atrasoEm, atrasoFonte, ligacoesDia, quem, agora }
 export async function gerarPdfLista(d, { leaoPng } = {}) {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
@@ -104,25 +106,34 @@ export async function gerarPdfLista(d, { leaoPng } = {}) {
     T(196 - w / 2, 24, txt, 'b', tz, C.GOLD, 'center');
   }
 
-  // Cartões do topo: clientes, responderam e em atraso no Omie (da lista exportada).
-  const gap = 4; const yc = 41; const hc = 27;
-  const ws = [56, 56, 182 - 112 - 2 * gap]; const xs = [14, 14 + 56 + gap, 14 + 112 + 2 * gap];
+  // Cartões do topo: clientes, responderam, ligações e em atraso no Omie (da lista exportada).
+  const gap = 4; const yc = 41; const hc = 30;
+  const ws = [38, 38, 44, 182 - 120 - 3 * gap];
+  const xs = ws.map((_, i) => 14 + ws.slice(0, i).reduce((t, w) => t + w, 0) + i * gap);
   const cartao = (i, rotulo, valor, apoio, dinheiro = false) => {
     const x = xs[i]; const w = ws[i];
     R(x, yc, w, hc, C.CARD, 3.2, C.BRD);
-    T(x + 5.5, yc + 8.2, rotulo, 'b', 9.2, C.TX);
-    const tv = dinheiro ? fit(valor, 'b', 19, w - 11, 12) : 21;
-    T(x + 5.5, yc + 18.6, valor, 'b', tv, valor === 'Sem dado' ? C.TX2 : C.NUM);
-    T(x + 5.5, yc + 23.6, apoio, 'n', fit(apoio, 'n', 8, w - 11, 6.6), C.TX2);
+    T(x + 5, yc + 8.2, rotulo, 'b', 9.2, C.TX);
+    const tv = dinheiro ? fit(valor, 'b', 19, w - 10, 12) : 21;
+    T(x + 5, yc + 18.6, valor, 'b', tv, valor === 'Sem dado' ? C.TX2 : C.NUM);
+    linhas(apoio, 'n', 7.6, w - 10, 2).forEach((l, j) => T(x + 5, yc + 23.4 + j * 3.4, l, 'n', 7.6, C.TX2));
   };
   cartao(0, plural(s.clientes, 'Cliente cobrado', 'Clientes cobrados'), inteiro(s.clientes), `${inteiro(s.boletos)} ${plural(s.boletos, 'boleto enviado', 'boletos enviados')}`);
   cartao(1, 'Responderam', inteiro(s.responderam), `${s.clientes ? Math.round((s.responderam / s.clientes) * 100) : 0}% dos cobrados`);
+  // Sem filtro e sem busca, as ligações são as do dia, iguais ao número da tela; com filtro, as dos clientes da lista.
+  const ld = !d.filtro && !d.busca && d.ligacoesDia ? d.ligacoesDia : null;
+  const lt = ld ? Number(ld.total) || 0 : s.ligacoes;
+  const la = ld ? Number(ld.atendidas) || 0 : s.ligAtendidas;
+  const apoioLig = ld
+    ? `${inteiro(la)} ${plural(la, 'atendida', 'atendidas')}, ${inteiro(ld.feitas || 0)} ${plural(ld.feitas || 0, 'feita', 'feitas')} por nós e ${inteiro(lt - (ld.feitas || 0))} ${plural(lt - (ld.feitas || 0), 'recebida', 'recebidas')}`
+    : `${inteiro(la)} ${plural(la, 'atendida', 'atendidas')} e ${inteiro(lt - la)} ${plural(lt - la, 'não atendida', 'não atendidas')}`;
+  cartao(2, plural(lt, 'Ligação', 'Ligações'), inteiro(lt), apoioLig);
   const horaOmie = (() => {
     const t = Date.parse(d.atrasoEm || '');
     return Number.isNaN(t) ? '' : new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(t));
   })();
   const fonteAtraso = d.atrasoFonte === 'api' && horaOmie ? `Omie às ${horaOmie}` : 'relatório das 17h30';
-  cartao(2, 'Em atraso no Omie', s.atraso == null ? 'Sem dado' : brl(s.atraso),
+  cartao(3, 'Em atraso no Omie', s.atraso == null ? 'Sem dado' : brl(s.atraso),
     s.atraso == null ? 'Sem cálculo do Omie para esses clientes' : `${inteiro(s.clientesComAtraso)} ${plural(s.clientesComAtraso, 'cliente com atraso', 'clientes com atraso')}, ${fonteAtraso}`, true);
 
   // Barra das situações com a legenda.
@@ -149,12 +160,13 @@ export async function gerarPdfLista(d, { leaoPng } = {}) {
 
   // Tabela. Colunas como na tela: Cliente, Situação, Motivo, Última, Respostas, Em atraso.
   const COL = [
-    { rot: 'Cliente', x: 14, w: 54 },
-    { rot: 'Situação', x: 68, w: 33 },
-    { rot: 'Motivo', x: 101, w: 38 },
-    { rot: 'Última', x: 139, w: 13 },
-    { rot: 'Respostas', x: 152, w: 22 },
-    { rot: 'Em atraso', x: 174, w: 22, dir: true },
+    { rot: 'Cliente', x: 14, w: 50 },
+    { rot: 'Situação', x: 64, w: 31 },
+    { rot: 'Motivo', x: 95, w: 32 },
+    { rot: 'Última', x: 127, w: 12 },
+    { rot: 'Respostas', x: 139, w: 20 },
+    { rot: 'Ligações', x: 159, w: 17 },
+    { rot: 'Em atraso', x: 176, w: 20, dir: true },
   ];
   const P = 3; // respiro dentro da célula
   const H_CAB = 7.4;
@@ -169,7 +181,8 @@ export async function gerarPdfLista(d, { leaoPng } = {}) {
     const nm = Number(c.do_cliente) || 0;
     const resp = nm ? `${nm} ${plural(nm, 'mensagem', 'mensagens')}` : 'Nenhuma';
     const nl = Number(c.ligacoes) || 0; const na = Number(c.lig_atendidas) || 0;
-    const lig = nl ? linhas(`${nl} ${plural(nl, 'ligação', 'ligações')}${na ? `, ${na} ${plural(na, 'atendida', 'atendidas')}` : ''}`, 'n', 7, COL[4].w - 2, 2) : [];
+    const ligT = nl ? `${nl} ${plural(nl, 'ligação', 'ligações')}` : 'Nenhuma';
+    const lig = nl ? linhas(na ? `${na} ${plural(na, 'atendida', 'atendidas')}` : 'nenhuma atendida', 'n', 7, COL[5].w - 2, 2) : [];
     const qt = Number(c.atraso_qtd) || 0;
     const h = Math.max(
       nome.length * 3.7 + emp.length * 3.2,
@@ -178,7 +191,7 @@ export async function gerarPdfLista(d, { leaoPng } = {}) {
       3.7 + lig.length * 3.2,
       qt ? 6.9 : 3.7,
     ) + 5.2;
-    return { c, nome, emp, sit, sitL, mot, resp, nm, lig, qt, h: Math.max(h, 10) };
+    return { c, nome, emp, sit, sitL, mot, resp, nm, ligT, nl, lig, qt, h: Math.max(h, 10) };
   });
 
   // Páginas: a primeira começa abaixo da legenda; as outras, abaixo do cabeçalho curto.
@@ -228,15 +241,17 @@ export async function gerarPdfLista(d, { leaoPng } = {}) {
       cel.mot.forEach((l, j) => T(COL[2].x + 1, t0 + j * 3.4, l, 'n', 7.6, C.TX));
       // Última mensagem.
       if (c.ultima) T(COL[3].x + 1, t0, c.ultima, 'n', 8, C.TX);
-      // Respostas e ligações.
-      T(COL[4].x + 1, t0, cel.resp, cel.nm ? 'b' : 'n', 7.8, cel.nm ? C.TX : C.TX2);
-      cel.lig.forEach((l, j) => T(COL[4].x + 1, t0 + 3.6 + j * 3.2, l, 'n', 7, C.TX2));
+      // Respostas (mensagens do cliente).
+      T(COL[4].x + 1, t0, cel.resp, cel.nm ? 'b' : 'n', fit(cel.resp, 'b', 7.8, COL[4].w - 1.5, 6.8), cel.nm ? C.TX : C.TX2);
+      // Ligações: quantas e quantas atendidas.
+      T(COL[5].x + 1, t0, cel.ligT, cel.nl ? 'b' : 'n', fit(cel.ligT, 'b', 7.8, COL[5].w - 1.5, 6.8), cel.nl ? C.TX : C.TX2);
+      cel.lig.forEach((l, j) => T(COL[5].x + 1, t0 + 3.6 + j * 3.2, l, 'n', 7, C.TX2));
       // Em atraso no Omie.
-      const xd = COL[5].x + COL[5].w - P - 1;
+      const xd = COL[6].x + COL[6].w - P - 1;
       if (c.atraso_valor == null) T(xd, t0, 'sem dado', 'n', 7.6, C.TX2, 'right');
       else if (Number(c.atraso_valor) > 0) {
         const v = brl(c.atraso_valor);
-        T(xd, t0, v, 'b', fit(v, 'b', 8.4, COL[5].w - P - 1, 6.8), C.NUM, 'right');
+        T(xd, t0, v, 'b', fit(v, 'b', 8.4, COL[6].w - P - 1, 6.8), C.NUM, 'right');
         if (cel.qt) T(xd, t0 + 3.4, `${inteiro(cel.qt)} ${plural(cel.qt, 'título', 'títulos')}`, 'n', 7, C.TX2, 'right');
       } else T(xd, t0, 'Em dia', 'b', 7.8, C.OK, 'right');
       yy += cel.h;
