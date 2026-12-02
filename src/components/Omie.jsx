@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { lerDia, lerOmie, lerOmieAgora } from '../lib/api.js';
 import { dadosDoDia, gerarPdf, nomeDoArquivo } from '../utils/relatorioPdf.js';
 import leao from '../assets/leao.png';
+import { leaoEmDataUrl } from '../utils/leao.js';
 import { NOME_SITUACAO } from '../constants.js';
 import { FERIADOS, brl, dataCurta, diaSemana, hoje, inteiro, nomeMes, somarDias } from '../utils/formato.js';
 import { Estado, Vazio, iniciais, useDados } from './comum.jsx';
@@ -13,10 +14,6 @@ const quando = (iso) => {
   return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(t)).replace(',', ' às');
 };
 
-async function leaoEmDataUrl() {
-  const b = await (await fetch(leao)).blob();
-  return await new Promise((ok, falha) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = falha; r.readAsDataURL(b); });
-}
 
 // Baixar o relatório (pedido do Marcus, 05/11/2026): calcula no Omie com a data de hoje (só consulta), junta a Cobrança de
 // hoje do sistema até a hora do clique e baixa o PDF no modelo do relatório que ia por e-mail.
