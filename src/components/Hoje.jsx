@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lerDia, lerOmieAgora } from '../lib/api.js';
-import { NOME_SITUACAO, ORDEM_SITUACAO, PAGARAM_OU_PROMETERAM } from '../constants.js';
+import { NOME_SITUACAO, ORDEM_SITUACAO, PAGARAM_OU_PROMETERAM, SITUACOES } from '../constants.js';
 import { brl, dataCurta, dataLonga, inteiro, pct, plural } from '../utils/formato.js';
 import { AbasSituacao, Estado, Kpi, Vazio, baixarCsv, iniciais, useDados } from './comum.jsx';
 import QuemCobrar from './QuemCobrar.jsx';
+import { gerarPdfLista, nomeDaLista } from '../utils/listaPdf.js';
+import { leaoEmDataUrl } from '../utils/leao.js';
 
 const semAcento = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -18,6 +20,55 @@ const GRUPOS = {
 };
 const passa = (filtro, c) => !filtro || (GRUPOS[filtro] ? GRUPOS[filtro].teste(c) : c.situacao === filtro);
 const nomeFiltro = (filtro) => GRUPOS[filtro]?.nome || NOME_SITUACAO[filtro];
+// No PDF o filtro sai como na aba da lista ("Não responderam"), não no singular da etiqueta.
+const filtroNoPdf = (filtro) => (filtro ? GRUPOS[filtro]?.nome || SITUACOES.find((s) => s.id === filtro)?.plural || filtro : '');
+
+// Botão Exportar com as duas saídas (pedido do Marcus, 02/12/2026): PDF da lista e a planilha que já existia.
+function MenuExportar({ desativado, aoPdf, aoPlanilha }) {
+  const [aberto, setAberto] = useState(false);
+  const [estado, setEstado] = useState(null); // null | 'pdf' | { erro }
+  const caixa = useRef(null);
+  const botao = useRef(null);
+  useEffect(() => {
+    if (!aberto) return undefined;
+    caixa.current?.querySelector('[role="menuitem"]')?.focus();
+    const fora = (e) => { if (!caixa.current?.contains(e.target)) setAberto(false); };
+    const tecla = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); setAberto(false); botao.current?.focus(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const itens = [...(caixa.current?.querySelectorAll('[role="menuitem"]') || [])];
+        const i = itens.indexOf(document.activeElement);
+        itens[(i + (e.key === 'ArrowDown' ? 1 : itens.length - 1)) % itens.length]?.focus();
+      }
+    };
+    document.addEventListener('mousedown', fora);
+    document.addEventListener('keydown', tecla, true);
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', tecla, true); };
+  }, [aberto]);
+  async function pdf() {
+    setAberto(false);
+    setEstado('pdf');
+    try { await aoPdf(); setEstado(null); } catch (e) { setEstado({ erro: e.message || 'Não foi possível montar o PDF.' }); }
+  }
+  const ocupado = estado === 'pdf';
+  return (
+    <div className="menu-exportar" ref={caixa}>
+      <button ref={botao} className="botao" type="button" onClick={() => setAberto((a) => !a)} disabled={desativado || ocupado}
+        aria-haspopup="menu" aria-expanded={aberto}>
+        <i className={`ti ${ocupado ? 'ti-loader-2 girando' : 'ti-download'}`} aria-hidden="true" />{ocupado ? 'Gerando PDF…' : 'Exportar'}
+        {!ocupado && <i className="ti ti-chevron-down seta" aria-hidden="true" />}
+      </button>
+      {aberto && (
+        <div className="opcoes" role="menu" aria-label="Exportar a lista">
+          <button type="button" role="menuitem" onClick={pdf}><i className="ti ti-file-type-pdf" aria-hidden="true" />PDF</button>
+          <button type="button" role="menuitem" onClick={() => { setAberto(false); aoPlanilha(); }}><i className="ti ti-table" aria-hidden="true" />Planilha</button>
+        </div>
+      )}
+      {estado?.erro && <span className="texto-erro mini" role="alert">{estado.erro}</span>}
+    </div>
+  );
+}
 
 // Saudação pela hora de Feira de Santana.
 function saudacao(nome) {
@@ -69,6 +120,19 @@ export default function Hoje({ dia, ehHoje, nome, abrirConversa, abrirNaCaixa })
     document.getElementById('t-lista')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  async function exportarPdf() {
+    const doc = await gerarPdfLista({
+      dia, clientes: lista, filtro: filtroNoPdf(filtro), busca: busca.trim(), atrasoEm: r.atraso_em, atrasoFonte: r.atraso_fonte, ligacoesDia: r.ligacoes, quem: nome,
+    }, { leaoPng: await leaoEmDataUrl() });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(doc.output('blob'));
+    a.download = nomeDaLista(dia);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
   function exportar() {
     baixarCsv(`cobranca-${dia}.csv`, [
       { rotulo: 'Cliente', valor: (c) => c.nome },
@@ -80,6 +144,7 @@ export default function Hoje({ dia, ehHoje, nome, abrirConversa, abrirNaCaixa })
       { rotulo: 'Mensagens do cliente', valor: (c) => c.do_cliente },
       { rotulo: 'Boletos enviados', valor: (c) => c.boletos },
       { rotulo: 'Ligações', valor: (c) => c.ligacoes },
+      { rotulo: 'Ligações atendidas', valor: (c) => c.lig_atendidas },
       { rotulo: 'Títulos em atraso', valor: (c) => c.atraso_qtd },
       { rotulo: 'Valor em atraso', valor: (c) => (c.atraso_valor == null ? '' : String(c.atraso_valor).replace('.', ',')) },
     ], lista);
@@ -154,7 +219,7 @@ export default function Hoje({ dia, ehHoje, nome, abrirConversa, abrirNaCaixa })
                 <i className="ti ti-search" aria-hidden="true" />
                 <input type="search" placeholder="Buscar cliente ou empresa" aria-label="Buscar cliente ou empresa" value={busca} onChange={(e) => setBusca(e.target.value)} />
               </div>
-              <button className="botao" type="button" onClick={exportar} disabled={!lista.length}><i className="ti ti-download" aria-hidden="true" />Exportar</button>
+              <MenuExportar desativado={!lista.length} aoPdf={exportarPdf} aoPlanilha={exportar} />
             </div>
             {(dados.clientes || []).length > 0 && <AbasSituacao porSituacao={ps} total={r.cobrados || 0} filtro={filtro} aoFiltrar={setFiltro} />}
             <div className="cartao tabela-cartao">

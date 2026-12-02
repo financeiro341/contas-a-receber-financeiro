@@ -639,6 +639,16 @@ html.travado body { padding-right: var(--barra, 0px); }
 .lista-cobranca h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.015em; }
 .lista-cobranca .espaco { flex: 1; }
 .lista-cobranca .busca { flex: 0 1 300px; min-width: 200px; }
+/* Exportar: menu com PDF e planilha (02/12/2026) */
+.menu-exportar { position: relative; display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.menu-exportar .seta { font-size: 14px; margin-left: 2px; opacity: .7; }
+.menu-exportar .opcoes { position: absolute; right: 0; top: calc(100% + 6px); z-index: 7; min-width: 170px; display: flex; flex-direction: column; padding: 6px;
+  background: var(--bg-overlay); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.menu-exportar .opcoes button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-primary); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.menu-exportar .opcoes button .ti { font-size: 18px; color: var(--text-secondary); }
+.menu-exportar .opcoes button:hover, .menu-exportar .opcoes button:focus-visible { background: var(--bg-subtle); }
+.menu-exportar .opcoes button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+.menu-exportar .texto-erro { position: absolute; right: 0; top: calc(100% + 4px); white-space: nowrap; }
 .lista-cobranca .busca input { box-shadow: var(--shadow-sm); border-radius: 10px; }
 .contagem { font-size: 12px; font-weight: 600; color: var(--text-secondary); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 2px 9px; }
 .lista-cobranca .filtro-ativo { background: var(--accent-chip-bg); color: var(--accent-chip-text); border-color: transparent; }
